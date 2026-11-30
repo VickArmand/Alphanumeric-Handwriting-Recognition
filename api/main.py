@@ -10,9 +10,9 @@ def read_root():
     return {"res": "Hello World"}
 
 @app.post("/predict")
-def predict():
-    data_transformation()
-    result = predict_character([])
+def predict(pixel_data):
+    data_transformation(pixel_data)
+    result = predict_character(pixel_data)
     if result.get('success'):
         return JSONResponse(
             content={"res": result.get('res')},

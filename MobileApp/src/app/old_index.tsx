@@ -27,6 +27,7 @@ function getDevMenuHint() {
     </ThemedText>
   );
 }
+
 export default function HomeScreen() {
   return (
     <ThemedView style={styles.container}>
@@ -53,6 +54,7 @@ export default function HomeScreen() {
             hint={<ThemedText type="code">npm run reset-project</ThemedText>}
           />
         </ThemedView>
+
         {Platform.OS === 'web' && <WebBadge />}
       </SafeAreaView>
     </ThemedView>

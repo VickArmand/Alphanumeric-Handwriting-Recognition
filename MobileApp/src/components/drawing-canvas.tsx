@@ -1,221 +1,117 @@
-
-import React, { useMemo, useRef, useState } from "react";
+import { apipost } from '@/utils/requests';
+import React, { useRef, useState, useMemo, useCallback } from 'react';
 import {
   View,
   Text,
-  Pressable,
+  PanResponder,
   StyleSheet,
-} from "react-native";
+  TouchableOpacity,
+  Dimensions,
+} from 'react-native';
 
-import {
-  Canvas,
-  Fill,
-  Path,
-  Skia,
-} from "react-native-skia";
+// 32 x 24 = 768 pixels. Change COLS/ROWS if you need a different shape
+// (e.g. 24 x 32 for portrait). COLS * ROWS must equal your target count.
+const COLS = 28;
+const ROWS = 28;
+const TOTAL = COLS * ROWS;
 
-import {
-  Gesture,
-  GestureDetector,
-} from "react-native-gesture-handler";
+const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } =
+  Dimensions.get('window');
 
-import { apipost } from "@/utils/requests";
+const CELL = Math.floor(
+  Math.min(
+    (SCREEN_WIDTH - 32) / COLS,
+    (SCREEN_HEIGHT * 0.55) / ROWS
+  )
+);
 
-const SIZE = 768;
-const DEFAULT_BRUSH = 24;
+const WIDTH = CELL * COLS;
+const HEIGHT = CELL * ROWS;
 
-type Point = {
-  x: number;
-  y: number;
-};
+// A single cell. Memoized so only changed cells re-render while drawing.
+const Cell = React.memo(({ on }) => (
+  <View style={[styles.cell, on ? styles.cellOn : styles.cellOff]} />
+));
 
-type Stroke = Point[];
-
-type Props = {
-  onMaskExport?: (mask: Uint8Array) => void;
-};
-
-// One byte per pixel: 0 = white, 1 = black.
-function createMask() {
-  return new Uint8Array(SIZE * SIZE);
-}
-
-// Paint a circular brush into the binary image.
-function paintDot(
-  mask: Uint8Array,
-  cx: number,
-  cy: number,
-  radius: number
-) {
-  const r = Math.ceil(radius);
-  const radiusSquared = radius * radius;
-
-  for (let dy = -r; dy <= r; dy++) {
-    for (let dx = -r; dx <= r; dx++) {
-      if (dx * dx + dy * dy > radiusSquared) {
-        continue;
-      }
-
-      const x = cx + dx;
-      const y = cy + dy;
-
-      if (x < 0 || x >= SIZE || y < 0 || y >= SIZE) {
-        continue;
-      }
-
-      mask[y * SIZE + x] = 1;
+// Bresenham line: fills every cell between two points so fast strokes leave no gaps.
+function line(x0, y0, x1, y1, plot) {
+  const dx = Math.abs(x1 - x0);
+  const dy = Math.abs(y1 - y0);
+  const sx = x0 < x1 ? 1 : -1;
+  const sy = y0 < y1 ? 1 : -1;
+  let err = dx - dy;
+  while (true) {
+    plot(x0, y0);
+    if (x0 === x1 && y0 === y1) break;
+    const e2 = 2 * err;
+    if (e2 > -dy) {
+      err -= dy;
+      x0 += sx;
+    }
+    if (e2 < dx) {
+      err += dx;
+      y0 += sy;
     }
   }
 }
 
-// Rasterize a continuous line, avoiding gaps between touch events.
-function paintLine(
-  mask: Uint8Array,
-  from: Point,
-  to: Point,
-  radius: number
-) {
-  const dx = to.x - from.x;
-  const dy = to.y - from.y;
+export default function PixelCanvas({ onChange }) {
+  // pixelsRef is the source of truth (avoids stale closures in PanResponder);
+  // `pixels` state is a copy used only to trigger rendering.
+  const pixelsRef = useRef(new Array(TOTAL).fill(0));
+  const [pixels, setPixels] = useState(pixelsRef.current);
+  const [erase, setErase] = useState(false);
+  const [predictedValue, setPredictedValue] = useState(null);
+  const eraseRef = useRef(false);
+  const lastCell = useRef(null);
 
-  const steps = Math.max(
-    Math.abs(dx),
-    Math.abs(dy),
-    1
+  const toCell = (x, y) => ({
+    cx: Math.min(COLS - 1, Math.max(0, Math.floor(x / CELL))),
+    cy: Math.min(ROWS - 1, Math.max(0, Math.floor(y / CELL))),
+  });
+
+  const paintTo = useCallback((x, y) => {
+    const { cx, cy } = toCell(x, y);
+    const value = eraseRef.current ? 0 : 1;
+    const from = lastCell.current || { cx, cy };
+    let changed = false;
+
+    line(from.cx, from.cy, cx, cy, (px, py) => {
+      const i = py * COLS + px;
+      if (pixelsRef.current[i] !== value) {
+        pixelsRef.current[i] = value;
+        changed = true;
+      }
+    });
+
+    lastCell.current = { cx, cy };
+    if (changed) setPixels(pixelsRef.current.slice());
+  }, []);
+
+  const panResponder = useMemo(
+    () =>
+      PanResponder.create({
+        onStartShouldSetPanResponder: () => true,
+        onMoveShouldSetPanResponder: () => true,
+        onPanResponderGrant: (e) => {
+          lastCell.current = null;
+          paintTo(e.nativeEvent.locationX, e.nativeEvent.locationY);
+        },
+        onPanResponderMove: (e) => {
+          paintTo(e.nativeEvent.locationX, e.nativeEvent.locationY);
+        },
+        onPanResponderRelease: () => {
+          lastCell.current = null;
+          if (onChange) onChange(pixelsRef.current.slice());
+        },
+      }),
+    [paintTo, onChange]
   );
 
-  for (let i = 0; i <= steps; i++) {
-    const t = i / steps;
-
-    paintDot(
-      mask,
-      Math.round(from.x + dx * t),
-      Math.round(from.y + dy * t),
-      radius
-    );
-  }
-}
-
-export default function MLDrawingCanvas({
-  onMaskExport,
-}: Props) {
-  const maskRef = useRef<Uint8Array>(createMask());
-
-  const lastPoint = useRef<Point | null>(null);
-
-  const [strokes, setStrokes] = useState<Stroke[]>([]);
-  const [canvasSize, setCanvasSize] = useState({
-    width: 1,
-    height: 1,
-  });
-
-  const [brushSize, setBrushSize] = useState(DEFAULT_BRUSH);
-
-  // Convert display coordinates to model coordinates.
-  const toModelPoint = (
-    x: number,
-    y: number
-  ): Point => ({
-    x: Math.max(
-      0,
-      Math.min(
-        SIZE - 1,
-        Math.round((x / canvasSize.width) * SIZE)
-      )
-    ),
-    y: Math.max(
-      0,
-      Math.min(
-        SIZE - 1,
-        Math.round((y / canvasSize.height) * SIZE)
-      )
-    ),
-  });
-
-  const paths = useMemo(() => {
-    return strokes.map((stroke) => {
-      const path = Skia.PathBuilder.Make();
-
-      if (stroke.length > 0) {
-        path.moveTo(stroke[0].x, stroke[0].y);
-
-        for (let i = 1; i < stroke.length; i++) {
-          path.lineTo(
-            stroke[i].x,
-            stroke[i].y
-          );
-        }
-      }
-
-      return path;
-    });
-  }, [strokes]);
-
-  const gesture = useMemo(() => {
-    return Gesture.Pan()
-      .runOnJS(true)
-      .minDistance(0)
-
-      .onBegin((event) => {
-        const point = toModelPoint(event.x, event.y);
-
-        lastPoint.current = point;
-
-        paintDot(
-          maskRef.current,
-          point.x,
-          point.y,
-          brushSize / 2
-        );
-
-        setStrokes((previous) => [
-          ...previous,
-          [{ x: event.x, y: event.y }],
-        ]);
-      })
-
-      .onUpdate((event) => {
-        const current = toModelPoint(
-          event.x,
-          event.y
-        );
-
-        const previous = lastPoint.current;
-
-        if (previous) {
-          paintLine(
-            maskRef.current,
-            previous,
-            current,
-            brushSize / 2
-          );
-        }
-
-        lastPoint.current = current;
-
-        setStrokes((previous) => {
-          const next = [...previous];
-
-          const currentStroke = [
-            ...next[next.length - 1],
-            { x: event.x, y: event.y },
-          ];
-
-          next[next.length - 1] = currentStroke;
-
-          return next;
-        });
-      })
-
-      .onFinalize(() => {
-        lastPoint.current = null;
-      });
-  }, [canvasSize, brushSize]);
-
-  const clearCanvas = () => {
-    maskRef.current.fill(0);
-    lastPoint.current = null;
-    setStrokes([]);
+  const clear = () => {
+    pixelsRef.current = new Array(TOTAL).fill(0);
+    setPixels(pixelsRef.current);
+    if (onChange) onChange(pixelsRef.current.slice());
   };
   
   function prepareMLInput(mask: Uint8Array) {
@@ -225,160 +121,71 @@ export default function MLDrawingCanvas({
     return tensor
   }
 
-  const exportMask = () => {
-    // Copy so future drawing doesn't modify exported data.
-    const output = maskRef.current.slice();
+  const toggleErase = () => {
+    eraseRef.current = !eraseRef.current;
+    setErase(eraseRef.current);
+  };
 
-    onMaskExport?.(output);
-
-    console.log("Binary image:", {
-      width: SIZE,
-      height: SIZE,
-      channels: 1,
-      length: output.length,
-      foregroundPixels: output.reduce(
-        (sum, value) => sum + value,
-        0
-      ),
-      current: maskRef
-    });
-    const tensor = new Float32Array(maskRef.current.length);
-    for(let i=0; i < maskRef.current.length; i++)
-      tensor[i] = maskRef.current[i]
-    console.log(tensor)
-
-    apipost("predict", {pixel_data: tensor})
+  const submitData = () => {
+    // Flat array of 768 values (0 or 1), row-major: index = row * COLS + col
+    const activePixels = pixels.reduce((a, b) => a + b, 0);
+    const data = pixelsRef.current.slice();
+    if (activePixels > 0) {
+      const response = apipost("predict", {pixel_info: data});
+      setPredictedValue(response?.data?.res);
+    }
+    // if (onChange) onChange(data);
   };
 
   return (
     <View style={styles.container}>
-      <View style={styles.toolbar}>
-        <Text style={styles.title}>
-          ML Drawing Canvas
-        </Text>
-
-        <Text>
-          {SIZE} × {SIZE}
-        </Text>
-      </View>
-
-      <GestureDetector gesture={gesture}>
-        <View
-          style={styles.canvasContainer}
-          onLayout={(event) => {
-            const { width, height } =
-              event.nativeEvent.layout;
-
-            setCanvasSize({ width, height });
-          }}
-        >
-          <Canvas style={StyleSheet.absoluteFill}>
-            <Fill color="white" />
-
-            {paths.map((path, index) => (
-              <Path
-                key={index}
-                path={path}
-                color="black"
-                style="stroke"
-                strokeWidth={
-                  (brushSize *
-                    Math.min(
-                      canvasSize.width,
-                      canvasSize.height
-                    )) / SIZE
-                }
-                strokeCap="round"
-                strokeJoin="round"
-              />
-            ))}
-          </Canvas>
+      {/* Touch target. Cells have pointerEvents="none" so locationX/Y are
+          always relative to this container, not to an individual cell. */}
+      <View
+        style={[styles.canvas, { width: WIDTH, height: HEIGHT }]}
+        {...panResponder.panHandlers}
+      >
+        <View pointerEvents="none" style={styles.grid}>
+          {pixels.map((v, i) => (
+            <Cell key={i} on={v === 1} />
+          ))}
         </View>
-      </GestureDetector>
-
-      <View style={styles.toolbar}>
-        <Pressable
-          style={styles.button}
-          onPress={() =>
-            setBrushSize((size) =>
-              Math.max(2, size - 4)
-            )
-          }
-        >
-          <Text>Brush −</Text>
-        </Pressable>
-
-        <Text>Brush: {brushSize}px</Text>
-
-        <Pressable
-          style={styles.button}
-          onPress={() =>
-            setBrushSize((size) =>
-              Math.min(100, size + 4)
-            )
-          }
-        >
-          <Text>Brush +</Text>
-        </Pressable>
       </View>
 
-      <View style={styles.toolbar}>
-        <Pressable
-          style={styles.button}
-          onPress={clearCanvas}
-        >
-          <Text>Clear</Text>
-        </Pressable>
-
-        <Pressable
-          style={styles.exportButton}
-          onPress={exportMask}
-        >
-          <Text style={{ color: "white" }}>
-            Export ML Data
-          </Text>
-        </Pressable>
+      <View style={styles.row}>
+        <TouchableOpacity style={styles.btn} onPress={toggleErase}>
+          <Text style={styles.btnText}>{erase ? 'Mode: Erase' : 'Mode: Draw'}</Text>
+        </TouchableOpacity>
+        <TouchableOpacity style={styles.btn} onPress={clear}>
+          <Text style={styles.btnText}>Clear</Text>
+        </TouchableOpacity>
+        <TouchableOpacity style={styles.btn} onPress={submitData}>
+          <Text style={styles.btnText}>Get data</Text>
+        </TouchableOpacity>
       </View>
+
+      <Text style={styles.info}>
+        {pixels.reduce((a, b) => a + b, 0)} / {TOTAL} pixels on
+      </Text>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    padding: 12,
-    gap: 12,
-  },
-  canvasContainer: {
-    flex: 1,
-    minHeight: 300,
-    aspectRatio: 1,
-    alignSelf: "center",
-    width: "100%",
-    maxWidth: 600,
-    backgroundColor: "white",
-    borderWidth: 1,
-    borderColor: "#cccccc",
-    overflow: "hidden",
-  },
-  toolbar: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-    gap: 8,
-  },
-  title: {
-    fontWeight: "bold",
-    fontSize: 16,
-  },
-  button: {
-    padding: 12,
-    backgroundColor: "#eeeeee",
+  container: { alignItems: 'center', padding: 16 },
+  canvas: { borderWidth: 1, borderColor: '#888', backgroundColor: '#fff' },
+  grid: { flexDirection: 'row', flexWrap: 'wrap', width: WIDTH, height: HEIGHT },
+  cell: { width: CELL, height: CELL },
+  cellOn: { backgroundColor: '#000' },
+  cellOff: { backgroundColor: '#fff' },
+  row: { flexDirection: 'row', marginTop: 16 },
+  btn: {
+    backgroundColor: '#2563eb',
+    paddingVertical: 10,
+    paddingHorizontal: 14,
     borderRadius: 8,
+    marginHorizontal: 4,
   },
-  exportButton: {
-    padding: 12,
-    backgroundColor: "#2563eb",
-    borderRadius: 8,
-  },
+  btnText: { color: '#fff', fontWeight: '600' },
+  info: { marginTop: 12, color: '#555' },
 });

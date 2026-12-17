@@ -104,6 +104,8 @@ export default function GrayscaleDrawingCanvas({
   };
 
   const handleClear = () => {
+    setError("")
+    setPredictedValue(null)
     setPaths([]);
     setCurrentPath('');
     pixelGrid.current.fill(0);

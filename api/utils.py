@@ -4,10 +4,10 @@ import numpy as np
 import pandas as pd
 
 def data_transformation(pixel_data=[]):
-    pixels = [int(p) for p in pixel_data]
-    pixel_data_df = (pd.DataFrame(pixels).values) / 255.0
-    test_data = pixel_data_df.reshape(-1, 28, 28, 1)
-    return test_data 
+    print(pixel_data)
+    pixels = np.array(pixel_data, dtype=np.float32)
+    test_data = pixels.reshape(-1, 28, 28, 1)
+    return test_data
 
 def predict_character(pixel_data=[]) -> dict:
     model_location = os.getenv('MODEL_LOCATION')

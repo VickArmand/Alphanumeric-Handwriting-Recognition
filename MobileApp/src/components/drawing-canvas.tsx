@@ -1,7 +1,7 @@
-import { apipost } from '@/utils/requests';
 import React, { useState, useRef } from 'react';
 import { View, Button, StyleSheet, PanResponder, Text } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
+import { apipost } from '@/utils/requests';
 
 const CANVAS_SIZE = 280;
 const GRID_SIZE = 28; // 28x28 = 784 pixels
@@ -11,22 +11,22 @@ type Props = {
   onGetPixels?: (pixelData: number[]) => void;
 };
 
-export default function BinaryDrawingCanvas({
-  onGetPixels = (pixels) => pixels,
+export default function GrayscaleDrawingCanvas({
+  onGetPixels = (pixels) => console.log('Grayscale pixels (0-255):', pixels),
 }: Props) {
   const [paths, setPaths] = useState<string[]>([]);
   const [currentPath, setCurrentPath] = useState<string>('');
   const [predictedValue, setPredictedValue] = useState(null);
   const [error, setError] = useState("");
-  // Stores 784 binary values: 0 = empty background, 1 = drawn stroke
+  // Stores 784 integer values between 0 (black) and 255 (white)
   const pixelGrid = useRef<number[]>(new Array(GRID_SIZE * GRID_SIZE).fill(0));
   const lastPoint = useRef<{ x: number; y: number } | null>(null);
 
-  // Stamps binary 1s onto the 28x28 grid within the brush radius
+  // Paints a soft circular brush (0-255) onto the 28x28 grid
   const stampGrid = (canvasX: number, canvasY: number) => {
     const gx = canvasX / SCALE;
     const gy = canvasY / SCALE;
-    const radius = 1.2; // Matches ~22px stroke width scaled down 10x
+    const radius = 1.5; // Thick enough to match MNIST/EMNIST stroke width
 
     const minX = Math.max(0, Math.floor(gx - radius));
     const maxX = Math.min(GRID_SIZE - 1, Math.ceil(gx + radius));
@@ -35,14 +35,19 @@ export default function BinaryDrawingCanvas({
 
     for (let y = minY; y <= maxY; y++) {
       for (let x = minX; x <= maxX; x++) {
-        if (Math.hypot(x - gx, y - gy) <= radius) {
-          pixelGrid.current[y * GRID_SIZE + x] = 1;
+        const dist = Math.hypot(x - gx, y - gy);
+        if (dist <= radius) {
+          // Smooth falloff: 255 in the core, fading smoothly toward 0 at the edge
+          const normalized = Math.max(0, 1 - dist / (radius + 0.25));
+          const intensity = Math.round(255 * normalized);
+          const idx = y * GRID_SIZE + x;
+          pixelGrid.current[idx] = Math.max(pixelGrid.current[idx], intensity);
         }
       }
     }
   };
 
-  // Fills gaps between fast touch events so strokes stay continuous
+  // Interpolates points between fast touch events so strokes never break
   const drawSegment = (x1: number, y1: number, x2: number, y2: number) => {
     const dist = Math.hypot(x2 - x1, y2 - y1);
     const steps = Math.max(1, Math.ceil(dist / 2));
@@ -97,9 +102,8 @@ export default function BinaryDrawingCanvas({
     }
     // if (onChange) onChange(data);
   };
+
   const handleClear = () => {
-    setError("")
-    setPredictedValue(null)
     setPaths([]);
     setCurrentPath('');
     pixelGrid.current.fill(0);
@@ -114,7 +118,7 @@ export default function BinaryDrawingCanvas({
               key={index}
               d={d}
               stroke="white"
-              strokeWidth={22}
+              strokeWidth={24}
               fill="none"
               strokeLinecap="round"
               strokeLinejoin="round"
@@ -124,7 +128,7 @@ export default function BinaryDrawingCanvas({
             <Path
               d={currentPath}
               stroke="white"
-              strokeWidth={22}
+              strokeWidth={24}
               fill="none"
               strokeLinecap="round"
               strokeLinejoin="round"

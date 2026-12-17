@@ -1,10 +1,6 @@
 import "@expo/metro-runtime";
 import { useState, useEffect } from "react";
-import { View, Platform, ActivityIndicator, Text } from "react-native";
-import MLDrawingCanvas from "@/components/drawing-canvas";
-import {LoadSkiaWeb} from "react-native-skia/lib/module/web"
-import {renderRootComponent} from "expo-router/build/renderRootComponent"
-import {App} from "expo-router/build/qualified-entry"
+import { View, ActivityIndicator, Text } from "react-native";
 
 export default function HomeScreen() {
   const [DrawingCanvas, setDrawingCanvas] = useState(null);
@@ -16,14 +12,6 @@ export default function HomeScreen() {
 
     async function loadCanvas() {
       try {
-        // Initialize CanvasKit only in the browser.
-        if (Platform.OS === "web") {
-          const { LoadSkiaWeb } = await import(
-            "react-native-skia/lib/module/web"
-          );
-
-          await LoadSkiaWeb();
-        }
 
         // Import the component only after Skia is ready.
         const module = await import(
@@ -66,9 +54,7 @@ export default function HomeScreen() {
   return (
     <View style={{ flex: 1 }}>
       <DrawingCanvas
-        onMaskExport={(mask) => {
-          console.log("Pixels received:", mask.length);
-        }}
+        onGetPixels={(pixels) => console.log(pixels)}
       />
     </View>
   );

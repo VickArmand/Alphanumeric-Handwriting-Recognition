@@ -2,36 +2,36 @@ import axios from "axios";
 
 const api_url = process.env.EXPO_PUBLIC_API_URL || 'http://127.0.0.1:8000';
 
-export const apiget = (endpoint: String) => {
+export const apiget = async (endpoint: String) => {
     let resp = null;
-    axios.get(`${api_url}/${endpoint}`).then((response) => {
+    await axios.get(`${api_url}/${endpoint}`).then((response) => {
         resp = response;
     }).catch(
         (error) => console.log(error)
     ).finally();
     return resp;
 }
-export const apipost = (endpoint: String, data: Object) => {
+export const apipost = async (endpoint: String, data: Object) => {
     let resp = null;
-    axios.post(`${api_url}/${endpoint}`, data).then(
+    await axios.post(`${api_url}/${endpoint}`, data).then(
         (response) => resp = response
     ).catch(
         (error) => console.log(error)
     ).finally(() => console.log("Request complete"));
     return resp;
 }
-export const apiput = (endpoint: String, data: Object) => {
+export const apiput = async (endpoint: String, data: Object) => {
     let resp = null;
-    axios.put(`${api_url}/${endpoint}`, data).then(
+    await axios.put(`${api_url}/${endpoint}`, data).then(
         (response) => resp = response
     ).catch(
         (error) => console.log(error)
     ).finally(() => console.log("Request complete"));
     return resp;
 }
-export const apidelete = (endpoint: String, data: Object) => {
+export const apidelete = async (endpoint: String, data: Object) => {
     let resp = null;
-    axios.delete(`${api_url}/${endpoint}`).then((response) => resp = response).catch((error) => console.log(error)).finally(() => console.log("Request complete"));  
+    await axios.delete(`${api_url}/${endpoint}`).then((response) => resp = response).catch((error) => console.log(error)).finally(() => console.log("Request complete"));  
     return resp;
 }
 

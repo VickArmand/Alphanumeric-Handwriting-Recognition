@@ -1,191 +1,165 @@
 import { apipost } from '@/utils/requests';
-import React, { useRef, useState, useMemo, useCallback } from 'react';
-import {
-  View,
-  Text,
-  PanResponder,
-  StyleSheet,
-  TouchableOpacity,
-  Dimensions,
-} from 'react-native';
+import React, { useState, useRef } from 'react';
+import { View, Button, StyleSheet, PanResponder, Text } from 'react-native';
+import Svg, { Path } from 'react-native-svg';
 
-// 32 x 24 = 768 pixels. Change COLS/ROWS if you need a different shape
-// (e.g. 24 x 32 for portrait). COLS * ROWS must equal your target count.
-const COLS = 28;
-const ROWS = 28;
-const TOTAL = COLS * ROWS;
+const CANVAS_SIZE = 280;
+const GRID_SIZE = 28; // 28x28 = 784 pixels
+const SCALE = CANVAS_SIZE / GRID_SIZE; // 10px per grid cell
 
-const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } =
-  Dimensions.get('window');
+type Props = {
+  onGetPixels?: (pixelData: number[]) => void;
+};
 
-const CELL = Math.floor(
-  Math.min(
-    (SCREEN_WIDTH - 32) / COLS,
-    (SCREEN_HEIGHT * 0.55) / ROWS
-  )
-);
-
-const WIDTH = CELL * COLS;
-const HEIGHT = CELL * ROWS;
-
-// A single cell. Memoized so only changed cells re-render while drawing.
-const Cell = React.memo(({ on }) => (
-  <View style={[styles.cell, on ? styles.cellOn : styles.cellOff]} />
-));
-
-// Bresenham line: fills every cell between two points so fast strokes leave no gaps.
-function line(x0, y0, x1, y1, plot) {
-  const dx = Math.abs(x1 - x0);
-  const dy = Math.abs(y1 - y0);
-  const sx = x0 < x1 ? 1 : -1;
-  const sy = y0 < y1 ? 1 : -1;
-  let err = dx - dy;
-  while (true) {
-    plot(x0, y0);
-    if (x0 === x1 && y0 === y1) break;
-    const e2 = 2 * err;
-    if (e2 > -dy) {
-      err -= dy;
-      x0 += sx;
-    }
-    if (e2 < dx) {
-      err += dx;
-      y0 += sy;
-    }
-  }
-}
-
-export default function PixelCanvas({ onChange }) {
-  // pixelsRef is the source of truth (avoids stale closures in PanResponder);
-  // `pixels` state is a copy used only to trigger rendering.
-  const pixelsRef = useRef(new Array(TOTAL).fill(0));
-  const [pixels, setPixels] = useState(pixelsRef.current);
-  const [erase, setErase] = useState(false);
+export default function BinaryDrawingCanvas({
+  onGetPixels = (pixels) => pixels,
+}: Props) {
+  const [paths, setPaths] = useState<string[]>([]);
+  const [currentPath, setCurrentPath] = useState<string>('');
   const [predictedValue, setPredictedValue] = useState(null);
-  const eraseRef = useRef(false);
-  const lastCell = useRef(null);
+  const [error, setError] = useState("");
+  // Stores 784 binary values: 0 = empty background, 1 = drawn stroke
+  const pixelGrid = useRef<number[]>(new Array(GRID_SIZE * GRID_SIZE).fill(0));
+  const lastPoint = useRef<{ x: number; y: number } | null>(null);
 
-  const toCell = (x, y) => ({
-    cx: Math.min(COLS - 1, Math.max(0, Math.floor(x / CELL))),
-    cy: Math.min(ROWS - 1, Math.max(0, Math.floor(y / CELL))),
-  });
+  // Stamps binary 1s onto the 28x28 grid within the brush radius
+  const stampGrid = (canvasX: number, canvasY: number) => {
+    const gx = canvasX / SCALE;
+    const gy = canvasY / SCALE;
+    const radius = 1.2; // Matches ~22px stroke width scaled down 10x
 
-  const paintTo = useCallback((x, y) => {
-    const { cx, cy } = toCell(x, y);
-    const value = eraseRef.current ? 0 : 1;
-    const from = lastCell.current || { cx, cy };
-    let changed = false;
+    const minX = Math.max(0, Math.floor(gx - radius));
+    const maxX = Math.min(GRID_SIZE - 1, Math.ceil(gx + radius));
+    const minY = Math.max(0, Math.floor(gy - radius));
+    const maxY = Math.min(GRID_SIZE - 1, Math.ceil(gy + radius));
 
-    line(from.cx, from.cy, cx, cy, (px, py) => {
-      const i = py * COLS + px;
-      if (pixelsRef.current[i] !== value) {
-        pixelsRef.current[i] = value;
-        changed = true;
+    for (let y = minY; y <= maxY; y++) {
+      for (let x = minX; x <= maxX; x++) {
+        if (Math.hypot(x - gx, y - gy) <= radius) {
+          pixelGrid.current[y * GRID_SIZE + x] = 1;
+        }
       }
-    });
-
-    lastCell.current = { cx, cy };
-    if (changed) setPixels(pixelsRef.current.slice());
-  }, []);
-
-  const panResponder = useMemo(
-    () =>
-      PanResponder.create({
-        onStartShouldSetPanResponder: () => true,
-        onMoveShouldSetPanResponder: () => true,
-        onPanResponderGrant: (e) => {
-          lastCell.current = null;
-          paintTo(e.nativeEvent.locationX, e.nativeEvent.locationY);
-        },
-        onPanResponderMove: (e) => {
-          paintTo(e.nativeEvent.locationX, e.nativeEvent.locationY);
-        },
-        onPanResponderRelease: () => {
-          lastCell.current = null;
-          if (onChange) onChange(pixelsRef.current.slice());
-        },
-      }),
-    [paintTo, onChange]
-  );
-
-  const clear = () => {
-    pixelsRef.current = new Array(TOTAL).fill(0);
-    setPixels(pixelsRef.current);
-    if (onChange) onChange(pixelsRef.current.slice());
-  };
-  
-  function prepareMLInput(mask: Uint8Array) {
-    const tensor = new Float32Array(mask.length);
-    for(let i=0; i < mask.length; i++)
-      tensor[i] = mask[i]
-    return tensor
-  }
-
-  const toggleErase = () => {
-    eraseRef.current = !eraseRef.current;
-    setErase(eraseRef.current);
+    }
   };
 
-  const submitData = () => {
+  // Fills gaps between fast touch events so strokes stay continuous
+  const drawSegment = (x1: number, y1: number, x2: number, y2: number) => {
+    const dist = Math.hypot(x2 - x1, y2 - y1);
+    const steps = Math.max(1, Math.ceil(dist / 2));
+    for (let i = 0; i <= steps; i++) {
+      const t = i / steps;
+      stampGrid(x1 + (x2 - x1) * t, y1 + (y2 - y1) * t);
+    }
+  };
+
+  const panResponder = useRef(
+    PanResponder.create({
+      onStartShouldSetPanResponder: () => true,
+      onMoveShouldSetPanResponder: () => true,
+      onPanResponderGrant: (evt) => {
+        const { locationX, locationY } = evt.nativeEvent;
+        lastPoint.current = { x: locationX, y: locationY };
+        stampGrid(locationX, locationY);
+        setCurrentPath(`M${locationX.toFixed(1)},${locationY.toFixed(1)}`);
+      },
+      onPanResponderMove: (evt) => {
+        const { locationX, locationY } = evt.nativeEvent;
+        if (lastPoint.current) {
+          drawSegment(lastPoint.current.x, lastPoint.current.y, locationX, locationY);
+        }
+        lastPoint.current = { x: locationX, y: locationY };
+        setCurrentPath((prev) => `${prev} L${locationX.toFixed(1)},${locationY.toFixed(1)}`);
+      },
+      onPanResponderRelease: () => {
+        lastPoint.current = null;
+        setCurrentPath((prev) => {
+          if (prev) setPaths((all) => [...all, prev]);
+          return '';
+        });
+      },
+    })
+  ).current;
+
+  const handlePredict = async () => {
+    setError("")
+    setPredictedValue(null)
+    // onGetPixels([...pixelGrid.current]); // Array of 784 0s and 1s
+    const pixels = pixelGrid.current;
     // Flat array of 768 values (0 or 1), row-major: index = row * COLS + col
-    const activePixels = pixels.reduce((a, b) => a + b, 0);
-    const data = pixelsRef.current.slice();
-    if (activePixels > 0) {
-      const response = apipost("predict", {pixel_info: data});
-      setPredictedValue(response?.data?.res);
+    if (paths.length > 0) {
+      const response = await apipost("predict", {pixel_info: pixels});
+      if (response?.data?.res)
+        setPredictedValue(response?.data?.res);
+      else
+        setError(response?.data?.error)
+    } else {
+      setError("Input is required")
     }
     // if (onChange) onChange(data);
+  };
+  const handleClear = () => {
+    setError("")
+    setPredictedValue(null)
+    setPaths([]);
+    setCurrentPath('');
+    pixelGrid.current.fill(0);
   };
 
   return (
     <View style={styles.container}>
-      {/* Touch target. Cells have pointerEvents="none" so locationX/Y are
-          always relative to this container, not to an individual cell. */}
-      <View
-        style={[styles.canvas, { width: WIDTH, height: HEIGHT }]}
-        {...panResponder.panHandlers}
-      >
-        <View pointerEvents="none" style={styles.grid}>
-          {pixels.map((v, i) => (
-            <Cell key={i} on={v === 1} />
+      <View style={styles.canvas} {...panResponder.panHandlers}>
+        <Svg height={CANVAS_SIZE} width={CANVAS_SIZE}>
+          {paths.map((d, index) => (
+            <Path
+              key={index}
+              d={d}
+              stroke="white"
+              strokeWidth={22}
+              fill="none"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
           ))}
-        </View>
+          {currentPath ? (
+            <Path
+              d={currentPath}
+              stroke="white"
+              strokeWidth={22}
+              fill="none"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+          ) : null}
+        </Svg>
       </View>
-
-      <View style={styles.row}>
-        <TouchableOpacity style={styles.btn} onPress={toggleErase}>
-          <Text style={styles.btnText}>{erase ? 'Mode: Erase' : 'Mode: Draw'}</Text>
-        </TouchableOpacity>
-        <TouchableOpacity style={styles.btn} onPress={clear}>
-          <Text style={styles.btnText}>Clear</Text>
-        </TouchableOpacity>
-        <TouchableOpacity style={styles.btn} onPress={submitData}>
-          <Text style={styles.btnText}>Get data</Text>
-        </TouchableOpacity>
+      <View style={{...styles.responseView, ...styles.errorView}}>
+        { error ? <Text style={styles.errorView}>{error}</Text> : null}
       </View>
-
-      <Text style={styles.info}>
-        {pixels.reduce((a, b) => a + b, 0)} / {TOTAL} pixels on
-      </Text>
+      <View style={styles.responseView}>
+        {predictedValue ? (<Text>Predicted value is: {predictedValue}</Text>) : null}
+      </View>
+      <View style={styles.buttons}>
+        <Button title="Clear" onPress={handleClear} />
+        <Button title="Predict" onPress={handlePredict} />
+      </View>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { alignItems: 'center', padding: 16 },
-  canvas: { borderWidth: 1, borderColor: '#888', backgroundColor: '#fff' },
-  grid: { flexDirection: 'row', flexWrap: 'wrap', width: WIDTH, height: HEIGHT },
-  cell: { width: CELL, height: CELL },
-  cellOn: { backgroundColor: '#000' },
-  cellOff: { backgroundColor: '#fff' },
-  row: { flexDirection: 'row', marginTop: 16 },
-  btn: {
-    backgroundColor: '#2563eb',
-    paddingVertical: 10,
-    paddingHorizontal: 14,
-    borderRadius: 8,
-    marginHorizontal: 4,
+  container: { alignItems: 'center', justifyContent: 'center', flex: 1 },
+  canvas: {
+    width: CANVAS_SIZE,
+    height: CANVAS_SIZE,
+    backgroundColor: 'black',
   },
-  btnText: { color: '#fff', fontWeight: '600' },
-  info: { marginTop: 12, color: '#555' },
+  responseView: {
+    marginTop: 10,
+  },
+  errorView: {
+    backgroundColor: 'red',
+    fontSize: 12,
+    color: 'white',
+  },
+  buttons: { flexDirection: 'row', gap: 20, marginTop: 20 },
 });

@@ -1,5 +1,5 @@
 import React, { useState, useRef } from 'react';
-import { View, Button, StyleSheet, PanResponder, Text } from 'react-native';
+import { View, Button, StyleSheet, PanResponder, Text, FlatList } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 import { apipost } from '@/utils/requests';
 
@@ -16,7 +16,7 @@ export default function GrayscaleDrawingCanvas({
 }: Props) {
   const [paths, setPaths] = useState<string[]>([]);
   const [currentPath, setCurrentPath] = useState<string>('');
-  const [predictedValue, setPredictedValue] = useState(null);
+  const [predictions, setPredictions] = useState(null);
   const [error, setError] = useState("");
   // Stores 784 integer values between 0 (black) and 255 (white)
   const pixelGrid = useRef<number[]>(new Array(GRID_SIZE * GRID_SIZE).fill(0));
@@ -87,14 +87,14 @@ export default function GrayscaleDrawingCanvas({
 
   const handlePredict = async () => {
     setError("")
-    setPredictedValue(null)
+    setPredictions(null)
     // onGetPixels([...pixelGrid.current]); // Array of 784 0s and 1s
     const pixels = pixelGrid.current;
     // Flat array of 768 values (0 or 1), row-major: index = row * COLS + col
     if (paths.length > 0) {
-      const response = await apipost("predict", {pixel_info: pixels});
+      const response = await apipost("advance-predict", {pixel_info: pixels});
       if (response?.data?.res)
-        setPredictedValue(response?.data?.res);
+        setPredictions(response?.data?.res);
       else
         setError(response?.data?.error)
     } else {
@@ -105,7 +105,7 @@ export default function GrayscaleDrawingCanvas({
 
   const handleClear = () => {
     setError("")
-    setPredictedValue(null)
+    setPredictions(null)
     setPaths([]);
     setCurrentPath('');
     pixelGrid.current.fill(0);
@@ -141,12 +141,27 @@ export default function GrayscaleDrawingCanvas({
       <View style={{...styles.responseView, ...styles.errorView}}>
         { error ? <Text style={styles.errorView}>{error}</Text> : null}
       </View>
-      <View style={styles.responseView}>
-        {predictedValue ? (<Text>Predicted value is: {predictedValue}</Text>) : null}
-      </View>
       <View style={styles.buttons}>
         <Button title="Clear" onPress={handleClear} />
         <Button title="Predict" onPress={handlePredict} />
+      </View>
+      <View style={styles.responseView}>
+        {predictions ? (
+          <>
+            <Text>Top matches and their probabilities are: </Text>
+            <View style={{...styles.tableData, marginTop: 10}}>
+              <Text style={{fontWeight: "bold"}}>Character</Text>
+              <Text style={{fontWeight: "bold"}}>Probability</Text>
+            </View>
+            <FlatList data={predictions} renderItem={({item}) => (
+              <View style={styles.tableData}>
+                <Text>{item.character}</Text>
+                <Text>{item.probability}</Text>
+              </View>
+            )}
+            />
+          </>
+          ) : null}
       </View>
     </View>
   );
@@ -168,4 +183,5 @@ const styles = StyleSheet.create({
     color: 'white',
   },
   buttons: { flexDirection: 'row', gap: 20, marginTop: 20 },
+  tableData: {display: "flex", flexDirection: "row", justifyContent: "space-between"}
 });

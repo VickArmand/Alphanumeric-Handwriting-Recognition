@@ -1,7 +1,7 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
-from utils import data_transformation, predict_character
+from utils import predict_character
 from dotenv import load_dotenv
 from pydantic import BaseModel
 
@@ -24,10 +24,24 @@ def read_root():
 class PixelData(BaseModel):
     pixel_info: list
 
-@app.post("/predict")
-def predict(request_data: PixelData):
-    processed_pixel_data = data_transformation(request_data.pixel_info)
-    result = predict_character(processed_pixel_data)
+@app.post("/basic-predict")
+def basic_predict(request_data: PixelData):
+    result = predict_character(request_data.pixel_info, False)
+    print(result)
+    if result.get('success'):
+        return JSONResponse(
+            content={"res": result.get('res')},
+            status_code=201
+        )
+    else:
+        return JSONResponse(
+                    content={"error": result.get('error')},
+                    status_code=500
+                )
+
+@app.post("/advance-predict")
+def advanced_predict(request_data: PixelData):
+    result = predict_character(request_data.pixel_info, True)
     if result.get('success'):
         return JSONResponse(
             content={"res": result.get('res')},

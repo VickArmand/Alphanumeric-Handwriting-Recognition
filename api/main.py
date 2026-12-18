@@ -27,7 +27,6 @@ class PixelData(BaseModel):
 @app.post("/basic-predict")
 def basic_predict(request_data: PixelData):
     result = predict_character(request_data.pixel_info, False)
-    print(result)
     if result.get('success'):
         return JSONResponse(
             content={"res": result.get('res')},

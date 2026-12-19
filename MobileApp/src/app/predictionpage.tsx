@@ -1,0 +1,181 @@
+import { View, TouchableOpacity, StyleSheet, Text, FlatList, ActivityIndicator, Pressable } from 'react-native';
+import { useState, useRef } from "react";
+import { apipost } from '@/utils/requests';
+import GrayscaleDrawingCanvas from '@/components/drawing-canvas';
+import { RadioGroup } from '@/components/custom-select';
+const GRID_SIZE = 28; // 28x28 = 784 pixels
+
+export default function PredictionForm () {
+    const [predictions, setPredictions] = useState(null);
+    const [error, setError] = useState(null);
+    const [isLoading, setIsLoading] = useState(false);
+    const [paths, setPaths] = useState<string[]>([]);
+    const [currentPath, setCurrentPath] = useState<string>('');
+    const pixelGrid = useRef<number[]>(new Array(GRID_SIZE * GRID_SIZE).fill(0));
+    const RadioOptions = [
+        {label: 'Basic(Neural Network)', value: 'basic'},
+        {label: 'Advanced(CNN Clasifier)', value: 'advanced'},
+    ]
+    const [selectedOption, setSelectedOption] = useState("basic")
+
+    const handlePredict = async () => {
+        setError(null);
+        setPredictions(null);
+        setIsLoading(true);
+        // onGetPixels([...pixelGrid.current]); // Array of 784 0s and 1s
+        const pixels = pixelGrid.current;
+        // Flat array of 768 values (0 or 1), row-major: index = row * COLS + col
+        if (paths.length > 0) {
+            const endpoint = selectedOption === 'basic' ? 'basic-predict' : 'advance-predict'
+            const response = await apipost(endpoint, {pixel_info: pixels});
+            if (response?.data?.res)
+                setPredictions(response?.data?.res);
+            else
+                setError(response?.data?.error)
+        } else {
+            setError("Input is required")
+        }
+        setIsLoading(false);
+        // if (onChange) onChange(data);
+    };
+
+    const getProbabilityColor = (percentage: number) => {
+        let color = null;
+        switch (true) {
+        case (percentage > 80):
+            color = 'green';
+            break;
+        case (percentage > 60):
+            color = 'blue';
+            break;
+        case (percentage > 50):
+            color = 'yellow';
+            break;
+        case (percentage > 40):
+            color = 'orange';
+            break;
+        default:
+            color = 'red';
+            break;
+        }
+        return color;
+    }
+    const handleClear = () => {
+        setError(null)
+        setPredictions(null)
+        setPaths([]);
+        setCurrentPath('');
+        pixelGrid.current.fill(0);
+    };
+    return (
+        <View style={styles.container}>
+            <View>
+                <Text style={styles.heading}>Draw an Alphanumeric character(Number or Letter):</Text>
+                <GrayscaleDrawingCanvas
+                    paths={paths}
+                    setPaths={setPaths}
+                    currentPath={currentPath}
+                    setCurrentPath={setCurrentPath}
+                    pixelGrid={pixelGrid}
+                />  
+            </View>
+            <View> 
+                <Text style={styles.heading}>Choose the recognition model:</Text>
+                <RadioGroup options={RadioOptions} selectedValue={selectedOption} onChange={setSelectedOption}/>
+                { error ? (<View style={{...styles.responseView, ...styles.errorView}}>
+                    <Text style={styles.errorView}>{error}</Text>
+                </View>) : null}
+            </View>
+            <View style={styles.buttonsView}>
+                <TouchableOpacity style={{...styles.buttonStyle, backgroundColor: 'red'}} onPress={handleClear} >
+                <Text style={styles.buttonText}>Clear</Text>
+                </TouchableOpacity>
+                {
+                isLoading ? <ActivityIndicator></ActivityIndicator> : (<TouchableOpacity style={{...styles.buttonStyle, backgroundColor: 'blue'}} onPress={handlePredict} >
+                    <Text style={styles.buttonText}>Predict</Text>
+                </TouchableOpacity>)
+                }
+            </View>
+            <View style={styles.responseView}>
+                {predictions ? (
+                <>
+                    <Text style={styles.heading}>Top matches and their probabilities are: </Text>
+                    <View style={styles.table}>
+                    <View style={styles.tableRow}>
+                    <Text style={{fontWeight: "bold"}}>Character</Text>
+                    <Text style={{fontWeight: "bold"}}>Probability</Text>
+                    </View>
+                    <FlatList data={predictions} renderItem={({item}) => (
+                    <View style={styles.tableRow}>
+                        <Text style={styles.predictedCharacter}>{item.character}</Text>
+                        <Text style={{...styles.badge, backgroundColor: getProbabilityColor(Number(item.probability.split('%')[0]))}}>{item.probability}</Text>
+                    </View>
+                    )}
+                    />
+                    </View>
+                </>
+                ) : null}
+            </View>
+        </View>
+    )
+};
+
+const styles = StyleSheet.create({
+    container: { alignItems: 'center', justifyContent: 'center', flex: 1, gap: 20 },
+    responseView: {
+        marginTop: 10,
+    },
+    heading: { fontSize: 16, fontWeight: '600', color: '#374151', marginBottom: 12 },
+    errorView: {
+        backgroundColor: 'red',
+        fontSize: 12,
+        color: 'white',
+        fontWeight: 'bold',
+        padding: '3px',
+        borderRadius: '12px'
+    },
+    badge: {
+        borderRadius: '12px',
+        padding: '6px',
+        color: 'white',
+        fontWeight: 'bold'
+    },
+    predictedCharacter: {
+        fontWeight: 'bold',
+        borderRadius: '12px',
+        backgroundColor: 'blue',
+        color: 'white',
+        padding: '6px',
+    },
+    buttonsView: { flexDirection: 'row', gap: 20, marginTop: 20 },
+    buttonStyle: {
+        padding: '10px',
+        borderRadius: '12px',
+    },
+    buttonText: {
+        color: 'white',
+        fontWeight: 'bold',
+    },
+    table: {
+        marginTop: 10,
+        borderRightWidth: 1,
+        borderTopWidth: 1,
+        borderLeftWidth: 1,
+        borderBottomWidth: 1,
+        borderColor: 'black',
+        borderStyle: 'solid',
+        borderRadius: '12px'
+    },
+    tableRow: {
+        display: "flex", 
+        flexDirection: "row", 
+        justifyContent: "space-between", 
+        columnGap: '30px',
+        borderBottomWidth: 1,
+        borderColor: 'black',
+        borderStyle: 'solid',
+        paddingHorizontal: '10px',
+        paddingVertical: '5px',
+        // borderRadius: '12px'
+    },
+});

@@ -21,12 +21,12 @@ def predict_character(pixel_data=[], is_advanced=False) -> dict:
             top_matches = [
                 {
                     "character": EMNIST_BALANCED_MAP[idx],
-                    "probability": f"{round((float(predictions[idx]) * 100), 4)}%",
+                    "probability": f"{round((float(predictions[idx]) * 100), 2)}%",
                 } for idx in top_indices
             ] if is_advanced else [
                 {
                     "character": int(idx),
-                    "probability": f"{round((float(predictions[idx]) * 100), 4)}%",
+                    "probability": f"{round((float(predictions[idx]) * 100), 2)}%",
                 } for idx in top_indices
             ]
             return {"success": True, "res": top_matches}

@@ -2,7 +2,7 @@ import { View, TouchableOpacity, StyleSheet, Text, FlatList, ActivityIndicator, 
 import { useState, useRef } from "react";
 import { apipost } from '@/utils/requests';
 import GrayscaleDrawingCanvas from '@/components/drawing-canvas';
-import { RadioGroup } from '@/components/custom-select';
+import RadioGroup from '@/components/custom-radio';
 const GRID_SIZE = 28; // 28x28 = 784 pixels
 
 export default function PredictionForm () {

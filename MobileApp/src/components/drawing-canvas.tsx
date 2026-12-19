@@ -1,5 +1,5 @@
 import React, { useState, useRef } from 'react';
-import { View, Button, StyleSheet, PanResponder, Text, FlatList } from 'react-native';
+import { View, TouchableOpacity, StyleSheet, PanResponder, Text, FlatList, ActivityIndicator } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 import { apipost } from '@/utils/requests';
 
@@ -17,7 +17,8 @@ export default function GrayscaleDrawingCanvas({
   const [paths, setPaths] = useState<string[]>([]);
   const [currentPath, setCurrentPath] = useState<string>('');
   const [predictions, setPredictions] = useState(null);
-  const [error, setError] = useState("");
+  const [error, setError] = useState(null);
+  const [isLoading, setIsLoading] = useState(false);
   // Stores 784 integer values between 0 (black) and 255 (white)
   const pixelGrid = useRef<number[]>(new Array(GRID_SIZE * GRID_SIZE).fill(0));
   const lastPoint = useRef<{ x: number; y: number } | null>(null);
@@ -86,8 +87,9 @@ export default function GrayscaleDrawingCanvas({
   ).current;
 
   const handlePredict = async () => {
-    setError("")
-    setPredictions(null)
+    setError(null);
+    setPredictions(null);
+    setIsLoading(true);
     // onGetPixels([...pixelGrid.current]); // Array of 784 0s and 1s
     const pixels = pixelGrid.current;
     // Flat array of 768 values (0 or 1), row-major: index = row * COLS + col
@@ -100,11 +102,33 @@ export default function GrayscaleDrawingCanvas({
     } else {
       setError("Input is required")
     }
+    setIsLoading(false);
     // if (onChange) onChange(data);
   };
 
+  const getProbabilityColor = (percentage: number) => {
+    let color = null;
+    switch (true) {
+      case (percentage > 80):
+        color = 'green';
+        break;
+      case (percentage > 60):
+        color = 'blue';
+        break;
+      case (percentage > 50):
+        color = 'yellow';
+        break;
+      case (percentage > 40):
+        color = 'orange';
+        break;
+      default:
+        color = 'red';
+        break;
+    }
+    return color;
+  }
   const handleClear = () => {
-    setError("")
+    setError(null)
     setPredictions(null)
     setPaths([]);
     setCurrentPath('');
@@ -138,28 +162,36 @@ export default function GrayscaleDrawingCanvas({
           ) : null}
         </Svg>
       </View>
-      <View style={{...styles.responseView, ...styles.errorView}}>
-        { error ? <Text style={styles.errorView}>{error}</Text> : null}
-      </View>
-      <View style={styles.buttons}>
-        <Button title="Clear" onPress={handleClear} />
-        <Button title="Predict" onPress={handlePredict} />
+      { error ? (<View style={{...styles.responseView, ...styles.errorView}}>
+        <Text style={styles.errorView}>{error}</Text>
+      </View>) : null}
+      <View style={styles.buttonsView}>
+        <TouchableOpacity style={{...styles.buttonStyle, backgroundColor: 'red'}} onPress={handleClear} >
+          <Text style={styles.buttonText}>Clear</Text>
+        </TouchableOpacity>
+        {
+          isLoading ? <ActivityIndicator></ActivityIndicator> : (<TouchableOpacity style={{...styles.buttonStyle, backgroundColor: 'blue'}} onPress={handlePredict} >
+            <Text style={styles.buttonText}>Predict</Text>
+          </TouchableOpacity>)
+        }
       </View>
       <View style={styles.responseView}>
         {predictions ? (
           <>
             <Text>Top matches and their probabilities are: </Text>
-            <View style={{...styles.tableData, marginTop: 10}}>
+            <View style={styles.table}>
+              <View style={styles.tableRow}>
               <Text style={{fontWeight: "bold"}}>Character</Text>
               <Text style={{fontWeight: "bold"}}>Probability</Text>
             </View>
             <FlatList data={predictions} renderItem={({item}) => (
-              <View style={styles.tableData}>
-                <Text>{item.character}</Text>
-                <Text>{item.probability}</Text>
+              <View style={styles.tableRow}>
+                <Text style={styles.predictedCharacter}>{item.character}</Text>
+                <Text style={{...styles.badge, backgroundColor: getProbabilityColor(Number(item.probability.split('%')[0]))}}>{item.probability}</Text>
               </View>
             )}
             />
+            </View>
           </>
           ) : null}
       </View>
@@ -181,7 +213,52 @@ const styles = StyleSheet.create({
     backgroundColor: 'red',
     fontSize: 12,
     color: 'white',
+    fontWeight: 'bold',
+    padding: '3px',
+    borderRadius: '12px'
   },
-  buttons: { flexDirection: 'row', gap: 20, marginTop: 20 },
-  tableData: {display: "flex", flexDirection: "row", justifyContent: "space-between"}
+  badge: {
+    borderRadius: '12px',
+    padding: '6px',
+    color: 'white',
+    fontWeight: 'bold'
+  },
+  predictedCharacter: {
+    fontWeight: 'bold',
+    borderRadius: '12px',
+    backgroundColor: 'blue',
+    color: 'white',
+    padding: '6px',
+  },
+  buttonsView: { flexDirection: 'row', gap: 20, marginTop: 20 },
+  buttonStyle: {
+    padding: '10px',
+    borderRadius: '12px',
+  },
+  buttonText: {
+    color: 'white',
+    fontWeight: 'bold',
+  },
+  table: {
+    marginTop: 10,
+    borderRightWidth: 1,
+    borderTopWidth: 1,
+    borderLeftWidth: 1,
+    borderBottomWidth: 1,
+    borderColor: 'black',
+    borderStyle: 'solid',
+    borderRadius: '12px'
+  },
+  tableRow: {
+    display: "flex", 
+    flexDirection: "row", 
+    justifyContent: "space-between", 
+    columnGap: '30px',
+    borderBottomWidth: 1,
+    borderColor: 'black',
+    borderStyle: 'solid',
+    paddingHorizontal: '10px',
+    paddingVertical: '5px',
+    // borderRadius: '12px'
+  },
 });

@@ -1,7 +1,6 @@
 from tensorflow.keras.models import load_model
 import os
 import numpy as np
-import pandas as pd
 
 def data_transformation(pixel_data=[]):
     pixels = np.array(pixel_data, dtype=np.float32) / 255.0

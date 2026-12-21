@@ -13,8 +13,8 @@ export default function PredictionForm () {
     const [currentPath, setCurrentPath] = useState<string>('');
     const pixelGrid = useRef<number[]>(new Array(GRID_SIZE * GRID_SIZE).fill(0));
     const RadioOptions = [
-        {label: 'Basic(Neural Network)', value: 'basic'},
-        {label: 'Advanced(CNN Clasifier)', value: 'advanced'},
+        {label: 'Basic', value: 'basic', description: 'A simple neural network model for recognizing numbers only'},
+        {label: 'Advanced', value: 'advanced', description: 'A convolutional neural network model trained on EMNIST dataset for recognizing both numbers and letters'},
     ]
     const [selectedOption, setSelectedOption] = useState("basic")
 
@@ -69,6 +69,11 @@ export default function PredictionForm () {
     };
     return (
         <View style={styles.container}>
+        <View style={styles.predictionForm}>
+            <View style={styles.formHeader}>
+                <Text style={styles.heading}>Alphanumeric Handwriting Recognition</Text>
+            </View>
+            <View style={styles.formBody}>
             <View>
                 <Text style={styles.heading}>Draw an Alphanumeric character(Number or Letter):</Text>
                 <GrayscaleDrawingCanvas
@@ -87,14 +92,15 @@ export default function PredictionForm () {
                 </View>) : null}
             </View>
             <View style={styles.buttonsView}>
-                <TouchableOpacity style={{...styles.buttonStyle, backgroundColor: 'red'}} onPress={handleClear} >
-                <Text style={styles.buttonText}>Clear</Text>
-                </TouchableOpacity>
                 {
                 isLoading ? <ActivityIndicator></ActivityIndicator> : (<TouchableOpacity style={{...styles.buttonStyle, backgroundColor: 'blue'}} onPress={handlePredict} >
                     <Text style={styles.buttonText}>Predict</Text>
                 </TouchableOpacity>)
                 }
+                <TouchableOpacity style={{...styles.buttonStyle, backgroundColor: 'red'}} onPress={handleClear} >
+                <Text style={styles.buttonText}>Clear</Text>
+                </TouchableOpacity>
+            </View>
             </View>
             <View style={styles.responseView}>
                 {predictions ? (
@@ -117,11 +123,15 @@ export default function PredictionForm () {
                 ) : null}
             </View>
         </View>
+        </View>
     )
 };
 
 const styles = StyleSheet.create({
-    container: { alignItems: 'center', justifyContent: 'center', flex: 1, gap: 20 },
+    container: { margin: 20, alignItems: 'center', justifyContent: 'center', flex: 1, gap: 20 },
+    predictionForm: { width: '100%', maxWidth: 600, alignItems: 'center', gap: 20, padding: 20, borderWidth: 1, borderColor: 'gray', borderRadius: 12 },
+    formHeader: { width: '100%', alignItems: 'center', justifyContent: 'center', gap: 10 },
+    formBody: {gap: 20, backgroundColor: '' },
     responseView: {
         marginTop: 10,
     },
@@ -147,7 +157,7 @@ const styles = StyleSheet.create({
         color: 'white',
         padding: '6px',
     },
-    buttonsView: { flexDirection: 'row', gap: 20, marginTop: 20 },
+    buttonsView: { flexDirection: 'row', justifyContent: 'flex-end', gap: 20, marginTop: 20 },
     buttonStyle: {
         padding: '10px',
         borderRadius: '12px',
@@ -155,6 +165,8 @@ const styles = StyleSheet.create({
     buttonText: {
         color: 'white',
         fontWeight: 'bold',
+        fontSize: 16,
+        letterSpacing: 1,
     },
     table: {
         marginTop: 10,

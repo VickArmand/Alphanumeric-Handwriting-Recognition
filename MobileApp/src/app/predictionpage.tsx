@@ -3,6 +3,8 @@ import { useState, useRef } from "react";
 import { apipost } from '@/utils/requests';
 import GrayscaleDrawingCanvas from '@/components/drawing-canvas';
 import RadioGroup from '@/components/custom-radio';
+import {Colors} from '@/constants/colors';
+
 const GRID_SIZE = 28; // 28x28 = 784 pixels
 
 export default function PredictionForm () {
@@ -43,19 +45,19 @@ export default function PredictionForm () {
         let color = null;
         switch (true) {
         case (percentage > 80):
-            color = 'green';
+            color = Colors.light.success;
             break;
         case (percentage > 60):
-            color = 'blue';
+            color = Colors.light.info;
             break;
         case (percentage > 50):
-            color = 'yellow';
+            color = Colors.light.warning;
             break;
         case (percentage > 40):
-            color = 'orange';
+            color = Colors.light.error;
             break;
         default:
-            color = 'red';
+            color = Colors.light.error;
             break;
         }
         return color;
@@ -93,11 +95,11 @@ export default function PredictionForm () {
             </View>
             <View style={styles.buttonsView}>
                 {
-                isLoading ? <ActivityIndicator></ActivityIndicator> : (<TouchableOpacity style={{...styles.buttonStyle, backgroundColor: 'blue'}} onPress={handlePredict} >
+                isLoading ? <ActivityIndicator></ActivityIndicator> : (<TouchableOpacity style={{...styles.buttonStyle, backgroundColor: Colors.light.primary}} onPress={handlePredict} >
                     <Text style={styles.buttonText}>Predict</Text>
                 </TouchableOpacity>)
                 }
-                <TouchableOpacity style={{...styles.buttonStyle, backgroundColor: 'red'}} onPress={handleClear} >
+                <TouchableOpacity style={{...styles.buttonStyle, backgroundColor: Colors.light.secondary}} onPress={handleClear} >
                 <Text style={styles.buttonText}>Clear</Text>
                 </TouchableOpacity>
             </View>
@@ -129,17 +131,17 @@ export default function PredictionForm () {
 
 const styles = StyleSheet.create({
     container: { margin: 20, alignItems: 'center', justifyContent: 'center', flex: 1, gap: 20 },
-    predictionForm: { width: '100%', maxWidth: 600, alignItems: 'center', gap: 20, padding: 20, borderWidth: 1, borderColor: 'gray', borderRadius: 12 },
+    predictionForm: { width: '100%', maxWidth: 600, alignItems: 'center', gap: 20, padding: 20, borderWidth: 1, borderColor: Colors.light.border, borderRadius: 12 },
     formHeader: { width: '100%', alignItems: 'center', justifyContent: 'center', gap: 10 },
     formBody: {gap: 20, backgroundColor: '' },
     responseView: {
         marginTop: 10,
     },
-    heading: { fontSize: 16, fontWeight: '600', color: '#374151', marginBottom: 12 },
+    heading: { fontSize: 16, fontWeight: '600', color: Colors.light.text, marginBottom: 12 },
     errorView: {
-        backgroundColor: 'red',
+        backgroundColor: Colors.light.error,
         fontSize: 12,
-        color: 'white',
+        color: Colors.light.white,
         fontWeight: 'bold',
         padding: '3px',
         borderRadius: '12px'
@@ -147,14 +149,14 @@ const styles = StyleSheet.create({
     badge: {
         borderRadius: '12px',
         padding: '6px',
-        color: 'white',
+        color: Colors.light.white,
         fontWeight: 'bold'
     },
     predictedCharacter: {
         fontWeight: 'bold',
         borderRadius: '12px',
-        backgroundColor: 'blue',
-        color: 'white',
+        backgroundColor: Colors.light.primary,
+        color: Colors.light.white,
         padding: '6px',
     },
     buttonsView: { flexDirection: 'row', justifyContent: 'flex-end', gap: 20, marginTop: 20 },
@@ -163,7 +165,7 @@ const styles = StyleSheet.create({
         borderRadius: '12px',
     },
     buttonText: {
-        color: 'white',
+        color: Colors.light.white,
         fontWeight: 'bold',
         fontSize: 16,
         letterSpacing: 1,
@@ -174,7 +176,7 @@ const styles = StyleSheet.create({
         borderTopWidth: 1,
         borderLeftWidth: 1,
         borderBottomWidth: 1,
-        borderColor: 'black',
+        borderColor: Colors.light.border,
         borderStyle: 'solid',
         borderRadius: '12px'
     },
@@ -184,7 +186,7 @@ const styles = StyleSheet.create({
         justifyContent: "space-between", 
         columnGap: '30px',
         borderBottomWidth: 1,
-        borderColor: 'black',
+        borderColor: Colors.light.border,
         borderStyle: 'solid',
         paddingHorizontal: '10px',
         paddingVertical: '5px',

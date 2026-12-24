@@ -1,7 +1,7 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
-from utils import predict_character
+from utils import predict_character, get_model_metrics
 from dotenv import load_dotenv
 from pydantic import BaseModel
 
@@ -51,3 +51,17 @@ def advanced_predict(request_data: PixelData):
                     content={"error": result.get('error')},
                     status_code=500
                 )
+
+@app.post("/metrics")
+def model_metrics():
+    try:
+        metrics = get_model_metrics()
+        return JSONResponse(
+            content={"metrics": metrics},
+            status_code=200
+        )
+    except Exception as e:
+        return JSONResponse(
+            content={"error": str(e)},
+            status_code=500
+        )
